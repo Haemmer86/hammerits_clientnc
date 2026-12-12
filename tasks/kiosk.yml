@@ -1,0 +1,224 @@
+# Kiosk: kein klassischer Desktop. Auto-Login auf tty1 startet labwc (leichter Wayland-Fenstermanager)
+# mit einer schmalen Leiste (waybar: WLAN, Bluetooth, Ton, Uhr) und Chromium maximiert darunter.
+# Wird Chromium beendet, startet es nach 2 Sekunden neu. Endet labwc, meldet getty sofort neu an.
+#
+# kiosk_mode (in local.yml):
+#   browser = normales Browserfenster mit Tabs, Adressleiste und Nextcloud-Lesezeichen, freies Surfen
+#   locked  = App-Fenster ohne Bedienelemente, nur Nextcloud (+ extra_hosts) erreichbar
+#
+# WLAN vorab (optional): /etc/hammer/wifi.yml auf dem Geraet ablegen (NICHT ins Repo, enthaelt Passwoerter):
+#   wifi_networks:
+#     - { ssid: "Firma", psk: "geheim" }
+
+- name: Kiosk-Pakete
+  ansible.builtin.apt:
+    name:
+      - labwc
+      - waybar
+      - swaybg
+      - network-manager
+      - network-manager-gnome
+      - bluez
+      - blueman
+      - pipewire-audio
+      - wireplumber
+      - pavucontrol
+      - fonts-noto-core
+    state: present
+
+- name: Ohne Display-Manager starten (multi-user)
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/multi-user.target
+    dest: /etc/systemd/system/default.target
+    state: link
+    force: true
+
+- name: Nutzer darf Netzwerk und Bluetooth bedienen
+  ansible.builtin.user:
+    name: "{{ client_user }}"
+    groups: [netdev, bluetooth]
+    append: true
+
+- name: NetworkManager verwaltet auch das Kabelnetz
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/10-hammer.conf
+    content: |
+      [ifupdown]
+      managed=true
+    mode: "0644"
+  notify: NetworkManager neu starten
+
+- name: Bluetooth-Dienst aktiv
+  ansible.builtin.systemd_service:
+    name: bluetooth
+    enabled: true
+    state: started
+
+# --- WLAN vorab (optional) ---
+- name: Pruefen, ob WLAN-Vorgaben auf dem Geraet liegen
+  ansible.builtin.stat:
+    path: /etc/hammer/wifi.yml
+  register: wifi_file
+
+- name: WLAN-Vorgaben laden
+  ansible.builtin.include_vars:
+    file: /etc/hammer/wifi.yml
+  when: wifi_file.stat.exists
+
+- name: WLAN-Profile anlegen
+  ansible.builtin.copy:
+    dest: "/etc/NetworkManager/system-connections/hammer-{{ item.ssid | regex_replace('[^A-Za-z0-9_-]', '_') }}.nmconnection"
+    content: |
+      [connection]
+      id={{ item.ssid }}
+      type=wifi
+      autoconnect=true
+
+      [wifi]
+      mode=infrastructure
+      ssid={{ item.ssid }}
+
+      [wifi-security]
+      key-mgmt=wpa-psk
+      psk={{ item.psk }}
+
+      [ipv4]
+      method=auto
+
+      [ipv6]
+      method=auto
+    mode: "0600"
+    owner: root
+    group: root
+  loop: "{{ wifi_networks | default([]) }}"
+  loop_control:
+    label: "{{ item.ssid }}"
+  no_log: true
+  notify: NetworkManager neu laden
+
+# --- Sitzung ---
+- name: Auto-Login auf tty1 (Verzeichnis)
+  ansible.builtin.file:
+    path: /etc/systemd/system/getty@tty1.service.d
+    state: directory
+    mode: "0755"
+
+- name: Auto-Login auf tty1
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/getty@tty1.service.d/autologin.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=-/sbin/agetty --autologin {{ client_user }} --noclear %I $TERM
+    mode: "0644"
+
+- name: labwc beim Login auf tty1 starten
+  ansible.builtin.copy:
+    dest: "/home/{{ client_user }}/.bash_profile"
+    content: |
+      # von Ansible verwaltet
+      if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+        exec labwc
+      fi
+    owner: "{{ client_user }}"
+    group: "{{ client_user }}"
+    mode: "0644"
+
+- name: Browser-Schleife
+  ansible.builtin.copy:
+    dest: /usr/local/bin/hammer-browser
+    content: |
+      #!/bin/sh
+      # Hammer Client: Chromium ({{ kiosk_mode }}), startet nach dem Schliessen neu
+      while true; do
+        chromium \
+          {{ ('--app=' ~ nc_url) if kiosk_mode == 'locked' else '--start-maximized' }} \
+          --ozone-platform=wayland \
+          --no-first-run \
+          --noerrdialogs \
+          --disable-session-crashed-bubble \
+          --password-store=basic
+        sleep 2
+      done
+    mode: "0755"
+
+- name: labwc-Konfigurationsverzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/xdg/labwc
+    - /etc/xdg/waybar
+
+- name: labwc-Einstellungen
+  ansible.builtin.copy:
+    src: "files/{{ item.src }}"
+    dest: "/etc/xdg/labwc/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: labwc-rc.xml,   dest: rc.xml }
+    - { src: labwc-menu.xml, dest: menu.xml }
+
+- name: labwc-Umgebung (deutsche Tastatur)
+  ansible.builtin.copy:
+    dest: /etc/xdg/labwc/environment
+    content: |
+      XKB_DEFAULT_LAYOUT=de
+      LANG=de_DE.UTF-8
+    mode: "0644"
+
+- name: labwc-Autostart
+  ansible.builtin.copy:
+    dest: /etc/xdg/labwc/autostart
+    content: |
+      swaybg -c '#1f3a5f' >/dev/null 2>&1 &
+      waybar >/dev/null 2>&1 &
+      nm-applet --indicator >/dev/null 2>&1 &
+      blueman-applet >/dev/null 2>&1 &
+      /usr/local/bin/hammer-browser >/dev/null 2>&1 &
+    mode: "0644"
+
+- name: Leiste (waybar)
+  ansible.builtin.copy:
+    src: "files/{{ item.src }}"
+    dest: "/etc/xdg/waybar/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: waybar-config.jsonc, dest: config.jsonc }
+    - { src: waybar-style.css,    dest: style.css }
+
+- name: Chromium-Richtlinien (Kiosk)
+  ansible.builtin.copy:
+    dest: /etc/chromium/policies/managed/hammer.json
+    content: "{{ (kiosk_policy_common | combine(kiosk_policy_browser if kiosk_mode == 'browser' else kiosk_policy_locked)) | to_nice_json }}"
+    mode: "0644"
+  vars:
+    kiosk_policy_common:
+      HomepageLocation: "{{ nc_url }}"
+      HomepageIsNewTabPage: false
+      RestoreOnStartup: 4
+      RestoreOnStartupURLs: ["{{ nc_url }}"]
+      AudioCaptureAllowedUrls: ["{{ nc_url }}"]
+      VideoCaptureAllowedUrls: ["{{ nc_url }}"]
+      DefaultBrowserSettingEnabled: false
+      PasswordManagerEnabled: false
+      BrowserSignin: 0
+      SyncDisabled: true
+      BrowserAddPersonEnabled: false
+      BrowserGuestModeEnabled: false
+      DeveloperToolsAvailability: 2
+    kiosk_policy_browser:
+      ShowHomeButton: true
+      BookmarkBarEnabled: true
+      ManagedBookmarks:
+        - toplevel_name: "Nextcloud"
+        - { name: "Dateien",  url: "{{ nc_url }}/apps/files" }
+        - { name: "Talk",     url: "{{ nc_url }}/apps/spreed" }
+        - { name: "Kalender", url: "{{ nc_url }}/apps/calendar" }
+        - { name: "Mail",     url: "{{ nc_url }}/apps/mail" }
+    kiosk_policy_locked:
+      URLBlocklist: ["*"]
+      URLAllowlist: "{{ [nc_host] + extra_hosts }}"
+      IncognitoModeAvailability: 1
+      TranslateEnabled: false

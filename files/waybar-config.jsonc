@@ -1,0 +1,41 @@
+// Hammer Client: schmale Leiste oben. Von Ansible verwaltet.
+{
+  "layer": "top",
+  "position": "top",
+  "height": 28,
+  "modules-left": ["custom/name"],
+  "modules-right": ["tray", "network", "bluetooth", "pulseaudio", "clock"],
+
+  "custom/name": {
+    "format": "Hammer Client",
+    "tooltip": false
+  },
+  "tray": {
+    "icon-size": 18,
+    "spacing": 8
+  },
+  "network": {
+    "format-wifi": "WLAN {essid}",
+    "format-ethernet": "LAN",
+    "format-disconnected": "Kein Netz",
+    "tooltip-format": "{ifname} {ipaddr}",
+    "on-click": "nm-connection-editor"
+  },
+  "bluetooth": {
+    "format": "BT {status}",
+    "format-connected": "BT {device_alias}",
+    "format-disabled": "BT aus",
+    "on-click": "blueman-manager"
+  },
+  "pulseaudio": {
+    "format": "Ton {volume}%",
+    "format-muted": "Ton aus",
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "clock": {
+    "format": "{:%a %d.%m.  %H:%M}",
+    "locale": "de_DE.UTF-8",
+    "tooltip": false
+  }
+}

@@ -1,0 +1,35 @@
+* {
+  font-family: "Noto Sans", sans-serif;
+  font-size: 13px;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+}
+
+window#waybar {
+  background: #1f3a5f;
+  color: #ffffff;
+}
+
+#custom-name {
+  padding: 0 12px;
+  font-weight: bold;
+}
+
+#tray,
+#network,
+#bluetooth,
+#pulseaudio,
+#clock {
+  padding: 0 10px;
+}
+
+#network:hover,
+#bluetooth:hover,
+#pulseaudio:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+#network.disconnected {
+  color: #ffb4a8;
+}

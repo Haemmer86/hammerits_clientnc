@@ -1,0 +1,103 @@
+# Hammer Client – Sollzustand. Wird per ansible-pull beim Erststart und danach stuendlich angewendet.
+# Profil je Geraet in /etc/hammer/profile: "kiosk" (Standard) oder "gnome".
+# Nur ansible-core-Module (kein community.general noetig).
+- name: Hammer Client
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    profile: "{{ lookup('ansible.builtin.file', '/etc/hammer/profile', errors='ignore') | default('kiosk', true) | trim }}"
+    nc_url: "https://home.hammerits.cloud"
+    nc_host: "home.hammerits.cloud"
+    # Kiosk-Modus: "browser" (Tabs, Adressleiste, freies Surfen) oder "locked" (nur Nextcloud)
+    kiosk_mode: "browser"
+    # nur fuer locked: weitere erlaubte Hosts, z. B. ein separater Office-Server
+    extra_hosts: []
+    client_user: "nutzer"
+    repo_url: "REPO_URL"
+
+  handlers:
+    - name: dconf update
+      ansible.builtin.command: dconf update
+
+    - name: NetworkManager neu starten
+      ansible.builtin.systemd_service:
+        name: NetworkManager
+        state: restarted
+
+    - name: NetworkManager neu laden
+      ansible.builtin.command: nmcli connection reload
+
+  tasks:
+    - name: Profil anzeigen
+      ansible.builtin.debug:
+        msg: "Hammer Client Profil: {{ profile }}"
+
+    - name: Gemeinsame Pakete
+      ansible.builtin.apt:
+        name:
+          - chromium
+          - chromium-l10n
+          - fonts-noto
+          - cups
+          - unattended-upgrades
+          - locales
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Automatische Sicherheitsupdates aktivieren
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+        mode: "0644"
+
+    - name: Benutzer fuer den Arbeitsplatz anlegen
+      ansible.builtin.user:
+        name: "{{ client_user }}"
+        comment: "Arbeitsplatz"
+        shell: /bin/bash
+        groups: [audio, video]
+        append: true
+        password: "!"
+        create_home: true
+
+    - name: Profil-spezifische Einrichtung
+      ansible.builtin.include_tasks: "tasks/{{ profile }}.yml"
+
+    - name: ansible-pull-Dienst (Sollzustand stuendlich)
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hammer-pull.service
+        content: |
+          [Unit]
+          Description=Hammer Client Sollzustand anwenden
+          Wants=network-online.target
+          After=network-online.target
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/ansible-pull -U {{ repo_url }} -C main local.yml
+        mode: "0644"
+
+    - name: ansible-pull-Timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hammer-pull.timer
+        content: |
+          [Unit]
+          Description=Hammer Client Sollzustand stuendlich
+          [Timer]
+          OnBootSec=10min
+          OnUnitActiveSec=1h
+          RandomizedDelaySec=10min
+          Persistent=true
+          [Install]
+          WantedBy=timers.target
+        mode: "0644"
+
+    - name: Timer aktivieren
+      ansible.builtin.systemd_service:
+        name: hammer-pull.timer
+        enabled: true
+        state: started
+        daemon_reload: true

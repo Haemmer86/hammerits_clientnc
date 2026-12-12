@@ -1,0 +1,100 @@
+# GNOME: Desktop mit Nextcloud Desktop-Client und Nextcloud-Web-Apps, Einstellungen per dconf gesperrt.
+# Braucht in der Praxis eher 4 GB RAM.
+
+- name: GNOME-Pakete
+  ansible.builtin.apt:
+    name:
+      - gnome-core
+      - gdm3
+      - network-manager
+      - nextcloud-desktop
+      - nautilus-nextcloud
+    state: present
+
+- name: Grafischer Start als Standard
+  ansible.builtin.file:
+    src: /usr/lib/systemd/system/graphical.target
+    dest: /etc/systemd/system/default.target
+    state: link
+    force: true
+
+- name: Auto-Login in GDM
+  ansible.builtin.copy:
+    dest: /etc/gdm3/daemon.conf
+    content: |
+      [daemon]
+      AutomaticLoginEnable=true
+      AutomaticLogin={{ client_user }}
+      WaylandEnable=true
+    mode: "0644"
+
+- name: Nextcloud-Web-Apps als Programme
+  ansible.builtin.copy:
+    dest: "/usr/share/applications/{{ item.id }}.desktop"
+    content: |
+      [Desktop Entry]
+      Type=Application
+      Name={{ item.name }}
+      Exec=chromium --app={{ nc_url }}{{ item.path }} --class={{ item.id }}
+      Icon={{ item.icon }}
+      StartupWMClass={{ item.id }}
+      Categories=Office;Network;
+    mode: "0644"
+  loop:
+    - { id: nc-dateien,  name: "Dateien",  path: "/apps/files",    icon: "folder" }
+    - { id: nc-talk,     name: "Talk",     path: "/apps/spreed",   icon: "internet-chat" }
+    - { id: nc-kalender, name: "Kalender", path: "/apps/calendar", icon: "x-office-calendar" }
+    - { id: nc-mail,     name: "Mail",     path: "/apps/mail",     icon: "mail-unread" }
+
+- name: Chromium-Richtlinien (GNOME)
+  ansible.builtin.copy:
+    dest: /etc/chromium/policies/managed/hammer.json
+    content: |
+      {
+        "HomepageLocation": "{{ nc_url }}",
+        "RestoreOnStartup": 4,
+        "RestoreOnStartupURLs": ["{{ nc_url }}"],
+        "DefaultBrowserSettingEnabled": false,
+        "PasswordManagerEnabled": false,
+        "BrowserSignin": 0,
+        "SyncDisabled": true
+      }
+    mode: "0644"
+
+- name: Nextcloud-Client automatisch starten
+  ansible.builtin.copy:
+    src: /usr/share/applications/com.nextcloud.desktopclient.nextcloud.desktop
+    dest: /etc/xdg/autostart/com.nextcloud.desktopclient.nextcloud.desktop
+    remote_src: true
+    mode: "0644"
+
+- name: dconf-Profil
+  ansible.builtin.copy:
+    dest: /etc/dconf/profile/user
+    content: |
+      user-db:user
+      system-db:local
+    mode: "0644"
+
+- name: dconf-Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/dconf/db/local.d
+    - /etc/dconf/db/local.d/locks
+
+- name: GNOME-Vorgaben
+  ansible.builtin.copy:
+    src: files/dconf-hammer
+    dest: /etc/dconf/db/local.d/00-hammer
+    mode: "0644"
+  notify: dconf update
+
+- name: GNOME-Sperren
+  ansible.builtin.copy:
+    src: files/dconf-locks
+    dest: /etc/dconf/db/local.d/locks/00-hammer
+    mode: "0644"
+  notify: dconf update

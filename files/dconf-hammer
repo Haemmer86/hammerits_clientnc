@@ -1,0 +1,21 @@
+[org/gnome/shell]
+favorite-apps=['nc-dateien.desktop', 'nc-talk.desktop', 'nc-kalender.desktop', 'nc-mail.desktop', 'org.gnome.Nautilus.desktop', 'com.nextcloud.desktopclient.nextcloud.desktop']
+welcome-dialog-last-shown-version='999'
+
+[org/gnome/desktop/screensaver]
+lock-enabled=true
+
+[org/gnome/desktop/session]
+idle-delay=uint32 600
+
+[org/gnome/desktop/lockdown]
+disable-user-switching=true
+disable-log-out=false
+
+[org/gnome/desktop/interface]
+clock-show-weekday=true
+
+[org/gnome/desktop/background]
+picture-uri=''
+picture-uri-dark=''
+primary-color='#1f3a5f'
