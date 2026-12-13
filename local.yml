@@ -14,7 +14,7 @@
     # nur fuer locked: weitere erlaubte Hosts, z. B. ein separater Office-Server
     extra_hosts: []
     client_user: "nutzer"
-    repo_url: "REPO_URL"
+    repo_url: "https://github.com/Haemmer86/hammer-client.git"
 
   handlers:
     - name: dconf update
