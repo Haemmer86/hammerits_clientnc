@@ -54,6 +54,12 @@
           APT::Periodic::Unattended-Upgrade "1";
         mode: "0644"
 
+    - name: Chromium-Richtlinienverzeichnis
+      ansible.builtin.file:
+        path: /etc/chromium/policies/managed
+        state: directory
+        mode: "0755"
+        
     - name: Benutzer fuer den Arbeitsplatz anlegen
       ansible.builtin.user:
         name: "{{ client_user }}"
