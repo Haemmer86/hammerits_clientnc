@@ -61,11 +61,13 @@ window#waybar {
 }
 
 #tray,
-#network,
-#bluetooth,
-#pulseaudio {
+#pulseaudio,
+#custom-display,
+#custom-console,
+#custom-reboot,
+#custom-poweroff {
   padding: 0 12px;
-  margin: 5px 2px;
+  margin: 5px 3px;
   border-radius: 6px;
   background: #1f3650;
 }
@@ -82,12 +84,6 @@ window#waybar {
   background: #ffab3d;
 }
 
-.power-child {
-  padding: 0 12px;
-  margin: 5px 2px;
-  border-radius: 6px;
-  background: #1f3650;
-}
 
 #custom-display:hover,
 #custom-console:hover,
@@ -99,23 +95,10 @@ window#waybar {
   background: #c0392b;
 }
 
-#network:hover,
-#bluetooth:hover,
 #pulseaudio:hover {
   background: #197690;
 }
 
-#network.disconnected,
-#network.linked {
-  color: #ffb4a8;
-}
-
-#bluetooth.connected {
-  color: #f6960e;
-}
-
-#bluetooth.off,
-#bluetooth.disabled,
 #pulseaudio.muted {
   color: #8a9bb0;
 }

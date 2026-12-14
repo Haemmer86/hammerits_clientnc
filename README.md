@@ -19,7 +19,7 @@ Zwei Profile, gewählt über `/etc/hammer/profile`:
 | `files/labwc-*.xml` | Fenstermanager: Chromium maximiert ohne Titelleiste, nur Alt+Tab und Alt+F4, Rechtsklick-Menü mit WLAN/Bluetooth/Ton |
 | `files/hammer-apps` | App-Startseite als Kachel-Raster (installierte Chrome-Apps) im Hammer-Design |
 | `files/hammer-display` | Anzeige-Dialog (Textgröße, Auflösung) über zenity und wlr-randr |
-| `files/waybar-*` | Leiste oben: Klick auf WLAN, BT oder Ton öffnet die Einstellungen |
+| `files/waybar-*` | Leiste oben: Apps, offene Fenster, Uhr, Tray (WLAN/Bluetooth über nm-applet und blueman), Ton, Power-Menü |
 | `tasks/boot.yml` | GRUB unsichtbar, Kernelmeldungen aus, Startbildschirm; ältere AMD-Grafik (radeon/amdgpu) automatisch auf amdgpu |
 | `tasks/branding.yml` | Hammer-Design: Plymouth-Startbildschirm mit Logo, dunkle GTK-Dialoge (Adwaita-dark, Papirus), labwc-Farben |
 | `files/branding/` | Logos (Symbol, Vollversion für dunklen Hintergrund) |
