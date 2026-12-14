@@ -1,0 +1,77 @@
+#!/bin/sh
+# Hammer Client: Anzeige-Einstellungen (Textgroesse = Skalierung, Aufloesung).
+# Aufruf ohne Argument: Dialog. "hammer-display apply": gespeicherte Einstellung anwenden (beim Start).
+# Gespeichert pro Benutzer in ~/.config/hammer/display.conf. Von Ansible verwaltet.
+
+CONF="$HOME/.config/hammer/display.conf"
+
+outputs() { wlr-randr | awk '/^[^ \t]/ {print $1}'; }
+
+modes() {
+  wlr-randr | awk -v o="$1" '/^[^ \t]/ {cur=$1} cur==o && $2=="px," {print $1}' | awk '!seen[$0]++'
+}
+
+current_scale() { wlr-randr | awk '/Scale:/ {print $2; exit}'; }
+current_mode()  { wlr-randr | awk '/current/ && $2=="px," {print $1; exit}'; }
+
+# $1 = Skalierung (z. B. 1.25), $2 = Aufloesung (z. B. 1920x1080) oder "auto"
+apply() {
+  for o in $(outputs); do
+    if [ -z "$2" ] || [ "$2" = "auto" ]; then
+      wlr-randr --output "$o" --preferred --scale "$1"
+    elif modes "$o" | grep -qx "$2"; then
+      wlr-randr --output "$o" --mode "$2" --scale "$1"
+    else
+      wlr-randr --output "$o" --scale "$1"
+    fi
+  done
+}
+
+if [ "$1" = "apply" ]; then
+  if [ -f "$CONF" ]; then
+    . "$CONF"
+    apply "${SCALE:-1}" "${MODE:-auto}"
+  fi
+  exit 0
+fi
+
+first=$(outputs | head -n 1)
+mode_list="Automatisch|$(modes "$first" | paste -sd '|' -)"
+
+res=$(zenity --forms --title="Anzeige" --width=380 \
+  --text="Textgröße und Auflösung" \
+  --add-combo="Textgröße" --combo-values="100 %|125 %|150 %" \
+  --add-combo="Auflösung" --combo-values="$mode_list" \
+  --separator=";") || exit 0
+
+size=${res%%;*}
+mode=${res#*;}
+
+case "$size" in
+  "100 %") s=1 ;;
+  "125 %") s=1.25 ;;
+  "150 %") s=1.5 ;;
+  *) s=$(current_scale) ;;
+esac
+
+if [ "$mode" = "Automatisch" ]; then
+  m=auto
+elif [ -z "$mode" ]; then
+  m=$(current_mode)
+else
+  m=$mode
+fi
+
+old_s=$(current_scale)
+old_m=$(current_mode)
+
+apply "$s" "$m"
+
+if zenity --question --title="Anzeige" --width=380 --timeout=15 \
+     --text="Einstellung behalten?\n\nOhne Bestätigung wird sie in 15 Sekunden zurückgesetzt." \
+     --ok-label="Behalten" --cancel-label="Zurücksetzen"; then
+  mkdir -p "$(dirname "$CONF")"
+  printf 'SCALE=%s\nMODE=%s\n' "$s" "$m" > "$CONF"
+else
+  apply "$old_s" "$old_m"
+fi

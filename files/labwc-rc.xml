@@ -15,6 +15,9 @@
     <keybind key="A-Tab">
       <action name="NextWindow" />
     </keybind>
+    <keybind key="Super_L" onRelease="yes">
+      <action name="Execute" command="/usr/local/bin/hammer-apps" />
+    </keybind>
     <keybind key="A-F4">
       <action name="Close" />
     </keybind>
@@ -28,5 +31,6 @@
     <windowRule identifier="chrome-*" serverDecoration="no">
       <action name="Maximize" />
     </windowRule>
+    <windowRule identifier="hammer-apps" serverDecoration="no" />
   </windowRules>
 </labwc_config>

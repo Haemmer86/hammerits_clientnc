@@ -14,6 +14,11 @@
     # nur fuer locked: weitere erlaubte Hosts, z. B. ein separater Office-Server
     extra_hosts: []
     client_user: "nutzer"
+    # Vorinstallierte Web-Apps (erscheinen im Apps-Menue). Nutzer koennen weitere selbst installieren.
+    web_apps:
+      - { url: "https://home.hammerits.cloud/" }
+    # CPU immer auf vollem Takt (spuerbar schnellerer Seitenaufbau auf schwachen Thin Clients)
+    cpu_performance: true
     repo_url: "https://github.com/Haemmer86/hammerits_clientnc.git"
 
   handlers:
@@ -27,6 +32,12 @@
 
     - name: NetworkManager neu laden
       ansible.builtin.command: nmcli connection reload
+
+    - name: update-grub
+      ansible.builtin.command: update-grub
+
+    - name: initramfs neu bauen
+      ansible.builtin.command: update-initramfs -u
 
   tasks:
     - name: Profil anzeigen
@@ -42,9 +53,19 @@
           - cups
           - unattended-upgrades
           - locales
+          - pciutils
         state: present
         update_cache: true
         cache_valid_time: 3600
+
+    - name: Grafiktreiber und Firmware (AMD, Intel, Mesa)
+      ansible.builtin.apt:
+        name:
+          - firmware-amd-graphics
+          - firmware-misc-nonfree
+          - libgl1-mesa-dri
+          - mesa-vulkan-drivers
+        state: present
 
     - name: Automatische Sicherheitsupdates aktivieren
       ansible.builtin.copy:
@@ -54,12 +75,49 @@
           APT::Periodic::Unattended-Upgrade "1";
         mode: "0644"
 
+    - name: Chromium nutzt die Grafikkarte auch bei aelteren Chips (Sperrliste ignorieren, GPU-Rasterung)
+      ansible.builtin.copy:
+        dest: /etc/chromium.d/hammer-gpu
+        content: |
+          # von Ansible verwaltet
+          export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy"
+        mode: "0644"
+
+    - name: CPU-Werkzeug
+      ansible.builtin.apt:
+        name: linux-cpupower
+        state: present
+      when: cpu_performance | bool
+
+    - name: CPU beim Start auf vollen Takt stellen
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/hammer-cpu-performance.service
+        content: |
+          [Unit]
+          Description=Hammer Client: CPU auf vollen Takt
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/cpupower frequency-set -g performance
+          RemainAfterExit=yes
+          [Install]
+          WantedBy=multi-user.target
+        mode: "0644"
+      when: cpu_performance | bool
+
+    - name: CPU-Dienst aktivieren
+      ansible.builtin.systemd_service:
+        name: hammer-cpu-performance.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: cpu_performance | bool
+
     - name: Chromium-Richtlinienverzeichnis
       ansible.builtin.file:
         path: /etc/chromium/policies/managed
         state: directory
         mode: "0755"
-        
+
     - name: Benutzer fuer den Arbeitsplatz anlegen
       ansible.builtin.user:
         name: "{{ client_user }}"
@@ -72,6 +130,13 @@
 
     - name: Profil-spezifische Einrichtung
       ansible.builtin.include_tasks: "tasks/{{ profile }}.yml"
+
+    - name: Startvorgang (GRUB still, Grafiktreiber)
+      ansible.builtin.include_tasks: tasks/boot.yml
+
+    - name: Hammer-Design (Startbildschirm, Leiste, Dialoge)
+      ansible.builtin.include_tasks: tasks/branding.yml
+      when: profile == 'kiosk'
 
     - name: ansible-pull-Dienst (Sollzustand stuendlich)
       ansible.builtin.copy:

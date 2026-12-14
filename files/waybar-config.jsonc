@@ -1,41 +1,110 @@
-// Hammer Client: schmale Leiste oben. Von Ansible verwaltet.
+// Hammer Client: Leiste oben im Hammer-Design. Von Ansible verwaltet.
+// Symbole kommen aus Font Awesome (Paket fonts-font-awesome).
 {
   "layer": "top",
   "position": "top",
-  "height": 28,
-  "modules-left": ["custom/name"],
-  "modules-right": ["tray", "network", "bluetooth", "pulseaudio", "clock"],
+  "height": 34,
+  "spacing": 4,
+  "modules-left": ["image#logo", "custom/name", "custom/apps", "wlr/taskbar"],
+  "modules-center": ["clock"],
+  "modules-right": ["tray", "network", "bluetooth", "pulseaudio", "group/power"],
 
+  "image#logo": {
+    "path": "/usr/share/hammer/logo-symbol-44.png",
+    "size": 22,
+    "tooltip": false
+  },
   "custom/name": {
     "format": "Hammer Client",
     "tooltip": false
   },
-  "tray": {
+  "custom/apps": {
+    "format": "\uf00a  Apps",
+    "tooltip-format": "Installierte Apps (auch mit der Windows-Taste)",
+    "on-click": "/usr/local/bin/hammer-apps"
+  },
+  "wlr/taskbar": {
+    "format": "{icon}",
     "icon-size": 18,
-    "spacing": 8
+    "icon-theme": "Papirus-Dark",
+    "tooltip-format": "{title}",
+    "on-click": "activate",
+    "on-click-middle": "close"
+  },
+  "clock": {
+    "format": "{:%A, %d. %B   %H:%M}",
+    "locale": "de_DE.UTF-8",
+    "tooltip": false
+  },
+  "tray": {
+    "icon-size": 16,
+    "spacing": 10
   },
   "network": {
-    "format-wifi": "WLAN {essid}",
-    "format-ethernet": "LAN",
-    "format-disconnected": "Kein Netz",
-    "tooltip-format": "{ifname} {ipaddr}",
+    "format-wifi": "   {essid}",
+    "format-ethernet": "   LAN",
+    "format-linked": "   kein Netz",
+    "format-disconnected": "   Offline",
+    "tooltip-format": "{ifname}  {ipaddr}",
+    "tooltip-format-wifi": "{essid}  {signalStrength} %  {ipaddr}",
     "on-click": "nm-connection-editor"
   },
   "bluetooth": {
-    "format": "BT {status}",
-    "format-connected": "BT {device_alias}",
-    "format-disabled": "BT aus",
+    "format": "",
+    "format-off": "  aus",
+    "format-disabled": "  aus",
+    "format-connected": "   {device_alias}",
+    "format-no-controller": "",
+    "tooltip-format": "Bluetooth: {status}",
     "on-click": "blueman-manager"
   },
   "pulseaudio": {
-    "format": "Ton {volume}%",
-    "format-muted": "Ton aus",
+    "format": "{icon}   {volume} %",
+    "format-muted": "   stumm",
+    "format-bluetooth": "   {volume} %",
+    "format-icons": {
+      "headphone": "",
+      "headset": "",
+      "default": ["", "", ""]
+    },
+    "scroll-step": 5,
     "on-click": "pavucontrol",
     "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
   },
-  "clock": {
-    "format": "{:%a %d.%m.  %H:%M}",
-    "locale": "de_DE.UTF-8",
-    "tooltip": false
+
+  // Power-Knopf: Klick klappt Anzeige, Konsole, Neustart und Herunterfahren aus
+  "group/power": {
+    "orientation": "horizontal",
+    "drawer": {
+      "transition-duration": 250,
+      "transition-left-to-right": false,
+      "children-class": "power-child",
+      "click-to-reveal": true
+    },
+    "modules": ["custom/power", "custom/display", "custom/console", "custom/reboot", "custom/poweroff"]
+  },
+  "custom/power": {
+    "format": "\uf011",
+    "tooltip-format": "System"
+  },
+  "custom/display": {
+    "format": "\uf108  Anzeige",
+    "tooltip-format": "Textgröße und Auflösung",
+    "on-click": "/usr/local/bin/hammer-display"
+  },
+  "custom/console": {
+    "format": "\uf120  Konsole",
+    "tooltip-format": "Textkonsole (zurueck mit Ctrl+Alt+F1)",
+    "on-click": "/usr/local/bin/hammer-power console"
+  },
+  "custom/reboot": {
+    "format": "\uf2f9  Neustart",
+    "tooltip": false,
+    "on-click": "/usr/local/bin/hammer-power reboot"
+  },
+  "custom/poweroff": {
+    "format": "\uf011  Aus",
+    "tooltip": false,
+    "on-click": "/usr/local/bin/hammer-power poweroff"
   }
 }

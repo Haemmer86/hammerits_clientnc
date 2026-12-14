@@ -1,0 +1,206 @@
+#!/usr/bin/python3
+# Hammer Client: App-Startseite als Kachel-Raster (Launchpad).
+# Zeigt alle in Chromium installierten Web-Apps (~/.local/share/applications/chrome-*.desktop)
+# plus "Neues Browserfenster". Bildschirmfuellend, Suche oben, Esc oder Klick daneben schliesst.
+# Erneuter Aufruf (Apps-Knopf / Windows-Taste) schliesst das Fenster wieder. Von Ansible verwaltet.
+
+import glob
+import os
+import subprocess
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+APP_DIR = os.path.expanduser("~/.local/share/applications")
+HINT_EMPTY = ("Noch keine Apps installiert.\n"
+              "In Chromium: ⋮ → Streamen, speichern und teilen → Seite als App installieren")
+
+CSS = b"""
+window.hammer-apps { background-color: rgba(14, 26, 39, 0.94); }
+.title { color: #ffffff; font-size: 22px; font-weight: 600; }
+.hint { color: #8a9bb0; font-size: 12px; }
+entry.search {
+  min-height: 40px; min-width: 440px; font-size: 15px;
+  border-radius: 10px; border: 1px solid #197690;
+  background: #17293c; color: #ffffff; caret-color: #f6960e;
+  box-shadow: none;
+}
+entry.search:focus { border-color: #f6960e; }
+flowbox, flowboxchild { background: transparent; padding: 0; }
+flowboxchild:focus button.tile { border-color: #f6960e; }
+button.tile {
+  min-width: 148px; min-height: 136px; padding: 14px 8px 10px 8px;
+  border-radius: 16px; border: 2px solid transparent;
+  background: #1f3650; background-image: none; box-shadow: none;
+}
+button.tile:hover { background: #197690; }
+button.tile label { color: #ffffff; font-size: 13px; font-weight: 600; }
+button.tile.browser { background: #2a3f55; }
+button.tile.browser:hover { background: #197690; }
+"""
+
+
+def collect_apps():
+    apps = []
+    for path in glob.glob(os.path.join(APP_DIR, "chrome-*.desktop")):
+        try:
+            info = Gio.DesktopAppInfo.new_from_filename(path)
+        except TypeError:
+            info = None
+        if info is None or not info.should_show():
+            continue
+        apps.append(info)
+    apps.sort(key=lambda a: a.get_name().lower())
+    return apps
+
+
+class Launcher(Gtk.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Apps")
+        self.get_style_context().add_class("hammer-apps")
+        self.set_decorated(False)
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual is not None:
+            self.set_visual(visual)
+        self.set_app_paintable(False)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        outer.set_margin_top(56)
+        outer.set_margin_bottom(28)
+        self.add(outer)
+
+        title = Gtk.Label(label="Apps")
+        title.get_style_context().add_class("title")
+        outer.pack_start(title, False, False, 0)
+
+        self.search = Gtk.SearchEntry()
+        self.search.set_placeholder_text("App suchen …")
+        self.search.get_style_context().add_class("search")
+        self.search.set_halign(Gtk.Align.CENTER)
+        self.search.connect("search-changed", lambda *_: self.flow.invalidate_filter())
+        self.search.connect("activate", self.launch_first)
+        outer.pack_start(self.search, False, False, 0)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        outer.pack_start(scroller, True, True, 0)
+
+        self.flow = Gtk.FlowBox()
+        self.flow.set_valign(Gtk.Align.START)
+        self.flow.set_halign(Gtk.Align.CENTER)
+        self.flow.set_max_children_per_line(6)
+        self.flow.set_min_children_per_line(2)
+        self.flow.set_column_spacing(20)
+        self.flow.set_row_spacing(20)
+        self.flow.set_homogeneous(True)
+        self.flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.flow.set_margin_top(16)
+        self.flow.set_filter_func(self.filter_tile)
+        scroller.add(self.flow)
+
+        apps = collect_apps()
+        for info in apps:
+            self.add_tile(info.get_name(), info.get_icon(), lambda _b, i=info: self.launch_app(i))
+        self.add_tile("Neues Browserfenster", Gio.ThemedIcon.new_from_names(["chromium", "web-browser"]),
+                      lambda _b: self.launch_cmd(["chromium", "--new-window"]), extra_class="browser")
+
+        hint = Gtk.Label(label=HINT_EMPTY if not apps else "Esc schließt  ·  Tippen sucht  ·  Enter startet")
+        hint.set_justify(Gtk.Justification.CENTER)
+        hint.get_style_context().add_class("hint")
+        outer.pack_end(hint, False, False, 0)
+
+        self.connect("key-press-event", self.on_key)
+        self.connect("button-press-event", lambda *_: self.close_all())
+        self.connect("focus-out-event", lambda *_: GLib.timeout_add(150, self.close_if_unfocused))
+
+    def add_tile(self, name, icon, on_click, extra_class=None):
+        button = Gtk.Button()
+        button.get_style_context().add_class("tile")
+        if extra_class:
+            button.get_style_context().add_class(extra_class)
+        button.set_relief(Gtk.ReliefStyle.NONE)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        image = Gtk.Image.new_from_gicon(icon or Gio.ThemedIcon.new("application-x-executable"),
+                                         Gtk.IconSize.DIALOG)
+        image.set_pixel_size(64)
+        label = Gtk.Label(label=name)
+        label.set_max_width_chars(14)
+        label.set_line_wrap(True)
+        label.set_lines(2)
+        label.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        label.set_justify(Gtk.Justification.CENTER)
+        box.pack_start(image, False, False, 0)
+        box.pack_start(label, False, False, 0)
+        button.add(box)
+        button.connect("clicked", on_click)
+        child = Gtk.FlowBoxChild()
+        child.add(button)
+        child.tile_name = name.lower()
+        self.flow.add(child)
+
+    def filter_tile(self, child):
+        text = self.search.get_text().strip().lower()
+        return not text or text in child.tile_name
+
+    def launch_first(self, *_):
+        for child in self.flow.get_children():
+            if child.get_child_visible() and self.filter_tile(child):
+                child.get_child().clicked()
+                return
+
+    def launch_app(self, info):
+        info.launch([], None)
+        self.close_all()
+
+    def launch_cmd(self, cmd):
+        subprocess.Popen(cmd, start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.close_all()
+
+    def on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close_all()
+            return True
+        return False
+
+    def close_if_unfocused(self):
+        if not self.is_active():
+            self.close_all()
+        return False
+
+    def close_all(self):
+        self.get_application().quit()
+
+
+class App(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="de.hammerits.apps")
+        self.window = None
+
+    def do_activate(self):
+        if self.window is not None:
+            # Zweiter Aufruf (Knopf/Windows-Taste erneut): schliessen
+            self.quit()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.window = Launcher(self)
+        display = Gdk.Display.get_default()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        if monitor is not None:
+            geo = monitor.get_geometry()
+            self.window.set_default_size(geo.width, geo.height)
+        self.window.fullscreen()
+        self.window.show_all()
+        self.window.search.grab_focus()
+
+
+if __name__ == "__main__":
+    GLib.set_prgname("hammer-apps")
+    App().run(None)

@@ -1,0 +1,36 @@
+# Startvorgang: GRUB unsichtbar, keine Kernelmeldungen, Startbildschirm (splash).
+# Aeltere AMD-Grafik (z. B. Mullins/Kabini/Kaveri), die sowohl radeon als auch amdgpu kann,
+# wird automatisch auf den moderneren amdgpu-Treiber umgestellt (laeuft unter Wayland deutlich besser).
+# Zugang zum GRUB-Menue trotzdem: beim Start Esc bzw. Shift gedrueckt halten.
+
+- name: Grafikchip mit radeon UND amdgpu erkennen
+  ansible.builtin.shell: |
+    lspci -k | grep -iA3 -E 'vga|display|3d controller' | grep -i 'kernel modules' | grep -i radeon | grep -qi amdgpu
+  register: amd_dual
+  changed_when: false
+  failed_when: false
+
+- name: Kernel-Parameter festlegen
+  ansible.builtin.set_fact:
+    grub_cmdline: >-
+      quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0{{
+      ' radeon.si_support=0 radeon.cik_support=0 amdgpu.si_support=1 amdgpu.cik_support=1'
+      if amd_dual.rc == 0 else '' }}
+
+- name: GRUB Kernel-Parameter
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^GRUB_CMDLINE_LINUX_DEFAULT='
+    line: 'GRUB_CMDLINE_LINUX_DEFAULT="{{ grub_cmdline }}"'
+  notify: update-grub
+
+- name: GRUB-Menue ausblenden
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^#?{{ item.key }}='
+    line: '{{ item.key }}={{ item.value }}'
+  loop:
+    - { key: GRUB_TIMEOUT, value: "0" }
+    - { key: GRUB_TIMEOUT_STYLE, value: "hidden" }
+    - { key: GRUB_RECORDFAIL_TIMEOUT, value: "0" }
+  notify: update-grub

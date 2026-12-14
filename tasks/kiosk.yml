@@ -24,6 +24,11 @@
       - wireplumber
       - pavucontrol
       - fonts-noto-core
+      - zenity
+      - wlr-randr
+      - python3-gi
+      - gir1.2-gtk-3.0
+      - sudo
     state: present
 
 - name: Ohne Display-Manager starten (multi-user)
@@ -109,7 +114,7 @@
     content: |
       [Service]
       ExecStart=
-      ExecStart=-/sbin/agetty --autologin {{ client_user }} --noclear %I $TERM
+      ExecStart=-/sbin/agetty --autologin {{ client_user }} --noclear --noissue --nohostname %I $TERM
     mode: "0644"
 
 - name: labwc beim Login auf tty1 starten
@@ -118,11 +123,58 @@
     content: |
       # von Ansible verwaltet
       if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-        exec labwc
+        exec labwc >"$HOME/.labwc.log" 2>&1
       fi
     owner: "{{ client_user }}"
     group: "{{ client_user }}"
     mode: "0644"
+
+- name: App-Startseite als Kachel-Raster (installierte Chrome-Apps)
+  ansible.builtin.copy:
+    src: files/hammer-apps
+    dest: /usr/local/bin/hammer-apps
+    mode: "0755"
+
+- name: Alte Listen-Variante entfernen
+  ansible.builtin.file:
+    path: /etc/xdg/fuzzel
+    state: absent
+
+- name: Anzeige-Einstellungen (Textgroesse, Aufloesung)
+  ansible.builtin.copy:
+    src: files/hammer-display
+    dest: /usr/local/bin/hammer-display
+    mode: "0755"
+
+- name: Power-Menue (Konsole, Neustart, Herunterfahren)
+  ansible.builtin.copy:
+    dest: /usr/local/bin/hammer-power
+    content: |
+      #!/bin/sh
+      # Hammer Client: Aktionen aus der Leiste. Neustart/Aus mit Rueckfrage.
+      case "$1" in
+        console)
+          exec sudo -n /usr/bin/chvt 2 ;;
+        reboot)
+          zenity --question --title="Hammer Client" --width=340 \
+            --text="Rechner jetzt neu starten?" \
+            --ok-label="Neu starten" --cancel-label="Abbrechen" \
+            && exec systemctl reboot ;;
+        poweroff)
+          zenity --question --title="Hammer Client" --width=340 \
+            --text="Rechner jetzt herunterfahren?" \
+            --ok-label="Herunterfahren" --cancel-label="Abbrechen" \
+            && exec systemctl poweroff ;;
+      esac
+    mode: "0755"
+
+- name: Arbeitsplatz-Benutzer darf auf die Textkonsole wechseln (nur chvt 2)
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/hammer-chvt
+    content: |
+      {{ client_user }} ALL=(root) NOPASSWD: /usr/bin/chvt 2
+    mode: "0440"
+    validate: visudo -cf %s
 
 - name: Browser-Schleife
   ansible.builtin.copy:
@@ -130,6 +182,11 @@
     content: |
       #!/bin/sh
       # Hammer Client: Chromium ({{ kiosk_mode }}), startet nach dem Schliessen neu
+      # Nach dem Booten bis zu 60 s warten, bis die Nextcloud per DNS aufloesbar ist
+      i=0
+      until getent hosts {{ nc_host }} >/dev/null 2>&1 || [ "$i" -ge 30 ]; do
+        sleep 2; i=$((i+1))
+      done
       while true; do
         chromium \
           {{ ('--app=' ~ nc_url) if kiosk_mode == 'locked' else '--start-maximized' }} \
@@ -172,7 +229,8 @@
   ansible.builtin.copy:
     dest: /etc/xdg/labwc/autostart
     content: |
-      swaybg -c '#1f3a5f' >/dev/null 2>&1 &
+      swaybg -c '#17293c' -i /usr/share/hammer/logo-full-dark-420.png -m center >/dev/null 2>&1 &
+      /usr/local/bin/hammer-display apply >/dev/null 2>&1
       waybar >/dev/null 2>&1 &
       nm-applet --indicator >/dev/null 2>&1 &
       blueman-applet >/dev/null 2>&1 &
@@ -208,6 +266,7 @@
       BrowserAddPersonEnabled: false
       BrowserGuestModeEnabled: false
       DeveloperToolsAvailability: 2
+      WebAppInstallForceList: "{{ web_apps | map('combine', {'default_launch_container': 'window', 'create_desktop_shortcut': false}) | list }}"
     kiosk_policy_browser:
       ShowHomeButton: true
       BookmarkBarEnabled: true
