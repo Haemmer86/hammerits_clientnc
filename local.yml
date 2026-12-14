@@ -5,6 +5,8 @@
   hosts: localhost
   connection: local
   become: true
+  # Handler (update-grub, initramfs) auch dann ausfuehren, wenn spaeter ein Schritt fehlschlaegt
+  force_handlers: true
   vars:
     profile: "{{ lookup('ansible.builtin.file', '/etc/hammer/profile', errors='ignore') | default('kiosk', true) | trim }}"
     nc_url: "https://home.hammerits.cloud"

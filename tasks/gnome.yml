@@ -68,6 +68,16 @@
     remote_src: true
     mode: "0644"
 
+- name: dconf-Verzeichnisse
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/dconf/profile
+    - /etc/dconf/db/local.d
+    - /etc/dconf/db/local.d/locks
+
 - name: dconf-Profil
   ansible.builtin.copy:
     dest: /etc/dconf/profile/user
@@ -75,15 +85,6 @@
       user-db:user
       system-db:local
     mode: "0644"
-
-- name: dconf-Verzeichnisse
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    mode: "0755"
-  loop:
-    - /etc/dconf/db/local.d
-    - /etc/dconf/db/local.d/locks
 
 - name: GNOME-Vorgaben
   ansible.builtin.copy:

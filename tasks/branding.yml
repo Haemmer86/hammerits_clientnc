@@ -167,11 +167,14 @@
       - dconf-gsettings-backend
     state: present
 
-- name: dconf-Verzeichnis
+- name: dconf-Verzeichnisse
   ansible.builtin.file:
-    path: /etc/dconf/db/local.d
+    path: "{{ item }}"
     state: directory
     mode: "0755"
+  loop:
+    - /etc/dconf/profile
+    - /etc/dconf/db/local.d
 
 - name: dconf-Profil
   ansible.builtin.copy:
