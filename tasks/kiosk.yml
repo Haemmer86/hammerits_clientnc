@@ -117,18 +117,6 @@
       ExecStart=-/sbin/agetty --autologin {{ client_user }} --noclear --noissue --nohostname %I $TERM
     mode: "0644"
 
-- name: labwc beim Login auf tty1 starten
-  ansible.builtin.copy:
-    dest: "/home/{{ client_user }}/.bash_profile"
-    content: |
-      # von Ansible verwaltet
-      if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
-        exec labwc >"$HOME/.labwc.log" 2>&1
-      fi
-    owner: "{{ client_user }}"
-    group: "{{ client_user }}"
-    mode: "0644"
-
 - name: App-Startseite als Kachel-Raster (installierte Chrome-Apps)
   ansible.builtin.copy:
     src: files/hammer-apps
@@ -181,13 +169,29 @@
     dest: /usr/local/bin/hammer-browser
     content: |
       #!/bin/sh
-      # Hammer Client: Chromium ({{ kiosk_mode }}), startet nach dem Schliessen neu
+      # Hammer Client: haelt Chromium ({{ kiosk_mode }}) offen. Von Ansible verwaltet.
+      # - laeuft nur einmal pro Benutzer (Sperrdatei)
+      # - beendet sich, wenn die grafische Sitzung (labwc) weg ist
+      # - startet Chromium nur neu, wenn wirklich kein Chromium-Prozess mehr laeuft
+      #   (sonst wuerde jeder Aufruf nur ein weiteres Fenster im laufenden Chromium oeffnen)
+
+      lock="${XDG_RUNTIME_DIR:-/tmp}/hammer-browser.lock"
+      exec 9>"$lock"
+      flock -n 9 || exit 0
+
+      session_alive() { [ -n "$WAYLAND_DISPLAY" ] && [ -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]; }
+
       # Nach dem Booten bis zu 60 s warten, bis die Nextcloud per DNS aufloesbar ist
       i=0
       until getent hosts {{ nc_host }} >/dev/null 2>&1 || [ "$i" -ge 30 ]; do
         sleep 2; i=$((i+1))
       done
-      while true; do
+
+      while session_alive; do
+        if pgrep -u "$(id -u)" -x chromium >/dev/null 2>&1; then
+          sleep 3
+          continue
+        fi
         chromium \
           {{ ('--app=' ~ nc_url) if kiosk_mode == 'locked' else '--start-maximized' }} \
           --ozone-platform=wayland \
@@ -198,6 +202,21 @@
         sleep 2
       done
     mode: "0755"
+
+- name: Beim Sitzungsstart alte Browser-Prozesse beenden
+  ansible.builtin.copy:
+    dest: "/home/{{ client_user }}/.bash_profile"
+    content: |
+      # von Ansible verwaltet
+      if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+        # Reste einer vorherigen Sitzung aufraeumen (z. B. nach Neustart von getty@tty1)
+        pkill -u "$(id -u)" -f /usr/local/bin/hammer-browser 2>/dev/null
+        pkill -u "$(id -u)" -x chromium 2>/dev/null
+        exec labwc >"$HOME/.labwc.log" 2>&1
+      fi
+    owner: "{{ client_user }}"
+    group: "{{ client_user }}"
+    mode: "0644"
 
 - name: labwc-Konfigurationsverzeichnisse
   ansible.builtin.file:
