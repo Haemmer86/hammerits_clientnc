@@ -1,0 +1,39 @@
+# Nextcloud Office Desktop (Euro-Office) lokal auf dem Client.
+# Arbeitet offline mit lokalen Dateien und verbindet sich fuer Cloud-Dateien und Co-Editing mit der Nextcloud
+# (in der App: Start -> Clouds -> "+" -> Nextcloud -> Server-URL).
+# Paket kommt als .deb direkt von Nextcloud (kein Debian-Repo). Neuere Version holen:
+#   sudo rm /var/cache/hammer/nextcloud-office.deb && sudo systemctl start hammer-pull
+
+- name: Cache-Verzeichnis
+  ansible.builtin.file:
+    path: /var/cache/hammer
+    state: directory
+    mode: "0755"
+
+- name: Nextcloud Office Desktop herunterladen
+  ansible.builtin.get_url:
+    url: "{{ office_desktop_url }}"
+    dest: /var/cache/hammer/nextcloud-office.deb
+    mode: "0644"
+    force: false
+  register: office_deb
+
+- name: Nextcloud Office Desktop installieren
+  ansible.builtin.apt:
+    deb: /var/cache/hammer/nextcloud-office.deb
+    state: present
+
+- name: Startdatei der Office-App im Paket finden
+  ansible.builtin.shell: |
+    dpkg-deb -c /var/cache/hammer/nextcloud-office.deb \
+      | grep -oE 'usr/share/applications/[^ ]+\.desktop' | head -n 1 | xargs -r basename
+  register: office_desktop_file
+  changed_when: false
+
+- name: Office-App in der App-Startseite anzeigen
+  ansible.builtin.lineinfile:
+    path: /etc/hammer/apps.list
+    line: "{{ office_desktop_file.stdout | trim }}"
+    create: true
+    mode: "0644"
+  when: office_desktop_file.stdout | trim | length > 0

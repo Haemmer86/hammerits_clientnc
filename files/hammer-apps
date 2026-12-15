@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # Hammer Client: App-Startseite als Kachel-Raster (Launchpad).
-# Zeigt alle in Chromium installierten Web-Apps (~/.local/share/applications/chrome-*.desktop)
-# plus "Neues Browserfenster". Bildschirmfuellend, Suche oben, Esc oder Klick daneben schliesst.
+# Zeigt alle in Chromium installierten Web-Apps (~/.local/share/applications/chrome-*.desktop),
+# fest installierte Programme aus /etc/hammer/apps.list und "Neues Browserfenster". Bildschirmfuellend, Suche oben, Esc oder Klick daneben schliesst.
 # Erneuter Aufruf (Apps-Knopf / Windows-Taste) schliesst das Fenster wieder. Von Ansible verwaltet.
 
 import glob
@@ -15,6 +15,8 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
 APP_DIR = os.path.expanduser("~/.local/share/applications")
+# Fest installierte Programme (z. B. Nextcloud Office), eine Startdatei pro Zeile, vom Playbook gepflegt
+SYSTEM_APPS = "/etc/hammer/apps.list"
 HINT_EMPTY = ("Noch keine Apps installiert.\n"
               "In Chromium: ⋮ → Streamen, speichern und teilen → Seite als App installieren")
 
@@ -53,6 +55,15 @@ def collect_apps():
         if info is None or not info.should_show():
             continue
         apps.append(info)
+    try:
+        with open(SYSTEM_APPS, encoding="utf-8") as fh:
+            ids = [line.strip() for line in fh if line.strip() and not line.startswith("#")]
+    except OSError:
+        ids = []
+    for desktop_id in ids:
+        info = Gio.DesktopAppInfo.new(desktop_id)
+        if info is not None:
+            apps.append(info)
     apps.sort(key=lambda a: a.get_name().lower())
     return apps
 

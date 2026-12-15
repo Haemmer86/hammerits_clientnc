@@ -19,6 +19,14 @@
     # Vorinstallierte Web-Apps (erscheinen im Apps-Menue). Nutzer koennen weitere selbst installieren.
     web_apps:
       - { url: "https://home.hammerits.cloud/" }
+    # Seiten, die Popups / neue Fenster oeffnen duerfen (z. B. Euro-Office-Editor aus Nextcloud heraus).
+    # Muster: "https://host" oder "[*.]domain" fuer alle Subdomains.
+    popup_allowed_urls:
+      - "https://{{ nc_host }}"
+      - "[*.]hammerits.cloud"
+    # Nextcloud Office Desktop (Euro-Office) lokal installieren; erscheint als Kachel im Apps-Menue
+    office_desktop: true
+    office_desktop_url: "https://download.nextcloud.com/office/desktopeditors/Nextcloud-Office-DesktopEditors-latest-linux-x64.deb"
     # CPU immer auf vollem Takt (spuerbar schnellerer Seitenaufbau auf schwachen Thin Clients)
     cpu_performance: true
     repo_url: "https://github.com/Haemmer86/hammerits_clientnc.git"
@@ -120,6 +128,12 @@
         state: directory
         mode: "0755"
 
+    - name: Popups fuer die eigenen Dienste erlauben (Euro-Office oeffnet Dokumente in neuem Fenster)
+      ansible.builtin.copy:
+        dest: /etc/chromium/policies/managed/hammer-popups.json
+        content: "{{ {'PopupsAllowedForUrls': popup_allowed_urls} | to_nice_json }}"
+        mode: "0644"
+
     - name: Benutzer fuer den Arbeitsplatz anlegen
       ansible.builtin.user:
         name: "{{ client_user }}"
@@ -135,6 +149,10 @@
 
     - name: Startvorgang (GRUB still, Grafiktreiber)
       ansible.builtin.include_tasks: tasks/boot.yml
+
+    - name: Office lokal (Nextcloud Office Desktop / Euro-Office)
+      ansible.builtin.include_tasks: tasks/office.yml
+      when: office_desktop | bool and ansible_architecture == 'x86_64'
 
     - name: Hammer-Design (Startbildschirm, Leiste, Dialoge)
       ansible.builtin.include_tasks: tasks/branding.yml

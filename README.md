@@ -17,6 +17,7 @@ Zwei Profile, gewählt über `/etc/hammer/profile`:
 | `local.yml` | Gemeinsamer Teil: Pakete, Benutzer `nutzer`, Updates, stündlicher Timer |
 | `tasks/kiosk.yml` | Auto-Login auf tty1 → `labwc` + waybar + nm-applet + blueman → Chromium-Schleife; Richtlinien je nach `kiosk_mode`; optionale WLAN-Vorgaben |
 | `files/labwc-*.xml` | Fenstermanager: Chromium maximiert ohne Titelleiste, nur Alt+Tab und Alt+F4, Rechtsklick-Menü mit WLAN/Bluetooth/Ton |
+| `tasks/office.yml` | Nextcloud Office Desktop (Euro-Office) lokal, als Kachel im Apps-Menü |
 | `files/hammer-apps` | App-Startseite als Kachel-Raster (installierte Chrome-Apps) im Hammer-Design |
 | `files/hammer-display` | Anzeige-Dialog (Textgröße, Auflösung) über zenity und wlr-randr |
 | `files/waybar-*` | Leiste oben: Apps, offene Fenster, Uhr, Tray (WLAN/Bluetooth über nm-applet und blueman), Ton, Power-Menü |
@@ -65,6 +66,13 @@ Tippen sucht, Enter startet, Esc / Klick daneben / erneuter Knopfdruck schließt
     - { url: "https://papers.hammerits.cloud/" }
   ```
 - Technik: `files/hammer-apps` (Python/GTK3) liest `~/.local/share/applications/chrome-*.desktop`.
+
+## Office lokal (Nextcloud Office Desktop / Euro-Office)
+
+`office_desktop: true` (Standard) installiert die Nextcloud-Office-Desktop-App (Euro-Office) als .deb direkt von Nextcloud
+und zeigt sie als Kachel im Apps-Menü (`/etc/hammer/apps.list`). Nur auf x86_64.
+Verbindung zur Nextcloud in der App: *Start → Clouds → „+“ → Nextcloud → Server-URL → anmelden*.
+Neuere Version holen: `sudo rm /var/cache/hammer/nextcloud-office.deb && sudo systemctl start hammer-pull`.
 
 ## Power-Knopf in der Leiste
 
