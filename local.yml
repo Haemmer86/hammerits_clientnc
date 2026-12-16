@@ -50,9 +50,21 @@
       ansible.builtin.command: update-initramfs -u
 
   tasks:
+    # Geraete-eigene Einstellungen: /etc/hammer/host.yml (nicht im Repo) ueberschreibt die Werte oben,
+    # z. B. "office_desktop: false" auf schwachen Geraeten.
+    - name: Pruefen, ob es geraete-eigene Einstellungen gibt
+      ansible.builtin.stat:
+        path: /etc/hammer/host.yml
+      register: host_vars_file
+
+    - name: Geraete-eigene Einstellungen laden
+      ansible.builtin.include_vars:
+        file: /etc/hammer/host.yml
+      when: host_vars_file.stat.exists
+
     - name: Profil anzeigen
       ansible.builtin.debug:
-        msg: "Hammer Client Profil: {{ profile }}"
+        msg: "Hammer Client Profil: {{ profile }}, Kiosk: {{ kiosk_mode }}, Office lokal: {{ office_desktop }}, CPU voll: {{ cpu_performance }}"
 
     - name: Gemeinsame Pakete
       ansible.builtin.apt:
@@ -154,41 +166,78 @@
       ansible.builtin.include_tasks: tasks/office.yml
       when: office_desktop | bool and ansible_architecture == 'x86_64'
 
+    - name: Office lokal entfernen, wenn fuer dieses Geraet abgeschaltet
+      ansible.builtin.include_tasks: tasks/office-remove.yml
+      when: not (office_desktop | bool)
+
     - name: Hammer-Design (Startbildschirm, Leiste, Dialoge)
       ansible.builtin.include_tasks: tasks/branding.yml
       when: profile == 'kiosk'
 
-    - name: ansible-pull-Dienst (Sollzustand stuendlich)
+    - name: ansible-pull-Dienste (stuendlich nur bei Aenderungen, nachts voll; niedrige Prioritaet)
       ansible.builtin.copy:
-        dest: /etc/systemd/system/hammer-pull.service
+        dest: "/etc/systemd/system/{{ item.name }}.service"
         content: |
           [Unit]
-          Description=Hammer Client Sollzustand anwenden
+          Description={{ item.desc }}
           Wants=network-online.target
           After=network-online.target
           [Service]
           Type=oneshot
-          ExecStart=/usr/bin/ansible-pull -U {{ repo_url }} -C main local.yml
+          Nice=19
+          CPUWeight=20
+          IOSchedulingClass=idle
+          ExecStart=/usr/bin/ansible-pull -U {{ repo_url }} -C main {{ item.args }}local.yml
         mode: "0644"
+      loop:
+        - { name: hammer-pull,      desc: "Hammer Client: Repo-Aenderungen anwenden", args: "--only-if-changed " }
+        - { name: hammer-pull-full, desc: "Hammer Client: Sollzustand vollstaendig anwenden", args: "" }
 
     - name: ansible-pull-Timer
       ansible.builtin.copy:
-        dest: /etc/systemd/system/hammer-pull.timer
+        dest: "/etc/systemd/system/{{ item.name }}.timer"
         content: |
           [Unit]
-          Description=Hammer Client Sollzustand stuendlich
+          Description={{ item.desc }}
           [Timer]
-          OnBootSec=10min
-          OnUnitActiveSec=1h
+          {{ item.when }}
           RandomizedDelaySec=10min
           Persistent=true
           [Install]
           WantedBy=timers.target
         mode: "0644"
+      loop:
+        - { name: hammer-pull,      desc: "Hammer Client: stuendlich auf Repo-Aenderungen pruefen", when: "OnBootSec=10min\nOnUnitActiveSec=1h" }
+        - { name: hammer-pull-full, desc: "Hammer Client: naechtlicher Volllauf", when: "OnCalendar=*-*-* 03:30" }
 
     - name: Timer aktivieren
       ansible.builtin.systemd_service:
-        name: hammer-pull.timer
+        name: "{{ item }}"
         enabled: true
         state: started
         daemon_reload: true
+      loop:
+        - hammer-pull.timer
+        - hammer-pull-full.timer
+
+    - name: Komprimierter Arbeitsspeicher (zram) statt langsamer Auslagerung
+      ansible.builtin.apt:
+        name: zram-tools
+        state: present
+
+    - name: zram-Einstellungen (zstd, bis 50 % des RAM)
+      ansible.builtin.copy:
+        dest: /etc/default/zramswap
+        content: |
+          # von Ansible verwaltet
+          ALGO=zstd
+          PERCENT=50
+          PRIORITY=100
+        mode: "0644"
+      register: zram_conf
+
+    - name: zram aktivieren
+      ansible.builtin.systemd_service:
+        name: zramswap
+        enabled: true
+        state: "{{ 'restarted' if zram_conf.changed else 'started' }}"

@@ -27,6 +27,10 @@
       - zenity
       - wlr-randr
       - python3-gi
+      - dbus-user-session
+      - xdg-desktop-portal
+      - xdg-desktop-portal-gtk
+      - xdg-desktop-portal-wlr
       - gir1.2-gtk-3.0
       - sudo
     state: present
@@ -236,24 +240,44 @@
     - { src: labwc-rc.xml,   dest: rc.xml }
     - { src: labwc-menu.xml, dest: menu.xml }
 
-- name: labwc-Umgebung (deutsche Tastatur)
+- name: labwc-Umgebung (deutsche Tastatur, Desktop-Kennung fuer Portale)
   ansible.builtin.copy:
     dest: /etc/xdg/labwc/environment
     content: |
       XKB_DEFAULT_LAYOUT=de
       LANG=de_DE.UTF-8
+      XDG_CURRENT_DESKTOP=labwc:wlroots
+      XDG_SESSION_TYPE=wayland
     mode: "0644"
 
 - name: labwc-Autostart
   ansible.builtin.copy:
     dest: /etc/xdg/labwc/autostart
     content: |
+      dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE >/dev/null 2>&1
       swaybg -c '#17293c' -i /usr/share/hammer/logo-full-dark-420.png -m center >/dev/null 2>&1 &
       /usr/local/bin/hammer-display apply >/dev/null 2>&1
       waybar >/dev/null 2>&1 &
       nm-applet --indicator >/dev/null 2>&1 &
       blueman-applet >/dev/null 2>&1 &
       /usr/local/bin/hammer-browser >/dev/null 2>&1 &
+    mode: "0644"
+
+- name: Portal-Verzeichnis
+  ansible.builtin.file:
+    path: /etc/xdg/xdg-desktop-portal
+    state: directory
+    mode: "0755"
+
+- name: Desktop-Portale (Datei-Dialoge ueber GTK, Bildschirmfreigabe ueber wlroots)
+  ansible.builtin.copy:
+    dest: /etc/xdg/xdg-desktop-portal/labwc-portals.conf
+    content: |
+      [preferred]
+      default=gtk
+      org.freedesktop.impl.portal.ScreenCast=wlr
+      org.freedesktop.impl.portal.Screenshot=wlr
+      org.freedesktop.impl.portal.Inhibit=none
     mode: "0644"
 
 - name: Leiste (waybar)

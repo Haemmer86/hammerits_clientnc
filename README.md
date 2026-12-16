@@ -17,6 +17,7 @@ Zwei Profile, gewählt über `/etc/hammer/profile`:
 | `local.yml` | Gemeinsamer Teil: Pakete, Benutzer `nutzer`, Updates, stündlicher Timer |
 | `tasks/kiosk.yml` | Auto-Login auf tty1 → `labwc` + waybar + nm-applet + blueman → Chromium-Schleife; Richtlinien je nach `kiosk_mode`; optionale WLAN-Vorgaben |
 | `files/labwc-*.xml` | Fenstermanager: Chromium maximiert ohne Titelleiste, nur Alt+Tab und Alt+F4, Rechtsklick-Menü mit WLAN/Bluetooth/Ton |
+| `tasks/office-remove.yml` | Entfernt die Office-App wieder, wenn `office_desktop: false` |
 | `tasks/office.yml` | Nextcloud Office Desktop (Euro-Office) lokal, als Kachel im Apps-Menü |
 | `files/hammer-apps` | App-Startseite als Kachel-Raster (installierte Chrome-Apps) im Hammer-Design |
 | `files/hammer-display` | Anzeige-Dialog (Textgröße, Auflösung) über zenity und wlr-randr |
@@ -44,6 +45,11 @@ GRUB-Menü trotzdem erreichbar: beim Einschalten **Esc** bzw. **Shift** gedrück
 Logo tauschen: Dateien in `files/branding/` ersetzen, beim nächsten Lauf wird neu gerendert.
 
 ## Leistung auf schwachen Thin Clients
+
+- `hammer-pull.timer`: stündlich, wendet das Playbook **nur bei Repo-Änderungen** an (`--only-if-changed`).
+  `hammer-pull-full.timer`: nachts 3:30 Volllauf (setzt verstellte Einstellungen zurück).
+  Beide mit niedrigster CPU/IO-Priorität. Von Hand: `sudo systemctl start hammer-pull` bzw. `hammer-pull-full`.
+- zram (komprimierter RAM-Swap, zstd, bis 50 % des RAM) statt Auslagerung auf die Platte.
 
 - Grafik-Firmware (AMD/Intel) und Mesa werden immer installiert; ältere AMD-Chips laufen automatisch mit `amdgpu`.
 - Chromium nutzt die GPU auch bei Chips auf seiner Sperrliste: `/etc/chromium.d/hammer-gpu`
@@ -84,6 +90,18 @@ Orangefarbener Knopf ganz rechts. Ein Klick klappt aus:
 
 Der Arbeitsplatz-Benutzer darf per sudo ausschließlich `chvt 2` ausführen (`/etc/sudoers.d/hammer-chvt`).
 Hinweis: Ist das Admin-Passwort gesperrt (`password !` im Preseed), funktioniert die Anmeldung auf der Konsole nicht – dann nur per SSH.
+
+## Geräte-eigene Einstellungen
+
+`/etc/hammer/host.yml` auf dem Gerät (nicht im Repo) überschreibt die Werte aus `local.yml`, z. B. für schwache Thin Clients:
+
+```yaml
+office_desktop: false   # Euro-Office-Desktop-App weglassen (wird ggf. deinstalliert)
+cpu_performance: true
+kiosk_mode: browser
+```
+
+Danach einmal `sudo systemctl start hammer-pull-full` (der stündliche Lauf reagiert nur auf Repo-Änderungen).
 
 ## WLAN vorab eintragen (optional)
 

@@ -1,0 +1,25 @@
+# Nextcloud Office Desktop wieder entfernen (office_desktop: false, z. B. auf schwachen Geraeten).
+
+- name: Paketname der Office-App aus dem heruntergeladenen Paket lesen
+  ansible.builtin.command: dpkg-deb -f /var/cache/hammer/nextcloud-office.deb Package
+  register: office_pkg
+  changed_when: false
+  failed_when: false
+
+- name: Office-App deinstallieren
+  ansible.builtin.apt:
+    name: "{{ office_pkg.stdout | trim }}"
+    state: absent
+  when: office_pkg.rc == 0 and office_pkg.stdout | trim | length > 0
+
+- name: Office-Kachel aus der App-Startseite entfernen
+  ansible.builtin.lineinfile:
+    path: /etc/hammer/apps.list
+    regexp: '(?i)office'
+    state: absent
+  failed_when: false
+
+- name: Heruntergeladenes Paket loeschen
+  ansible.builtin.file:
+    path: /var/cache/hammer/nextcloud-office.deb
+    state: absent
